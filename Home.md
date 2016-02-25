@@ -29,7 +29,7 @@ The following runbook walks through the steps needed to install Anaconda Repo. T
 ### Other Requirements
 Assuming the above requirements are met, there are no additional dependencies necessary for Anaconda Repo.
 
-### Air Gap Environments
+### Air Gap Media
 This document assumes that the Air Gap media is located at /installer on the server where the installation is taking place. 
 Air Gap media contents:
 
@@ -61,6 +61,7 @@ curl -O $RPM_CDN/mongodb-org-server-2.6.8-1.x86_64.rpm
 curl -O $RPM_CDN/mongodb-org-mongos-2.6.8-1.x86_64.rpm
 curl -O $RPM_CDN/mongodb-org-2.6.8-1.x86_64.rpm
 ```
+
 **Air Gap:** skip this step
 
 **1.2.** Install mongodb packages:
@@ -258,3 +259,162 @@ Visit **http://your.anaconda.server:8080**. Follow the onscreen instructions and
 **NOTE:** Contact your sales representative or support representative if you cannot find or have questions about your license. 
 
 
+### 11. Mirror Anaconda Repo
+
+Now that Anaconda Repo is installed, we want to mirror packages into our local repository. If mirroring from Anaconda Cloud, the process will take hours or longer, depending on the available internet bandwidth. Use the `anaconda-server-sync-conda` command to mirror all Anaconda packages locally under the "anaconda" user account. 
+
+```
+anaconda-server-sync-conda
+```
+
+**Air Gap:** Since we're mirroring from a local filesystem the process will be faster, however some additional configuration is necessary. Steps 1-3 below are **ONLY** for Air Gap installations.
+
+
+**1.** Create a mirror config file directory:
+
+```
+sudo mkdir /etc/binstar/mirrors
+```
+
+**2.** Create a mirror config file:
+
+```
+sudo vi /etc/binstar/mirrors/conda.yaml
+```
+
+Add the following:
+ 
+```
+channels:
+  - file:///installer/anaconda-suite/pkgs
+```
+
+**3.** Mirror the Anaconda packages:
+
+```
+anaconda-server-sync-conda --mirror-config /etc/binstar/mirrors/conda.yaml
+```
+
+**NOTE:** This process may take 30-90 minutes. 
+
+***
+To verify the local Anaconda Repo repo has been populated, visit **http://your.anaconda.server:8080/anaconda** in a browser.
+
+
+### Optional: Mirror the Anaconda Cluster Management channel
+If the local Anaconda Repo will be used by Anaconda Cluster nodes (head or compute), the recommended method is to mirror using an “anaconda-cluster” user. To mirror the Anaconda Cluster Management repo, create the mirror config YAML file below:
+
+```
+sudo mkdir -p /etc/binstar/mirrors
+```
+
+**1.** Create a mirror config file:
+
+```
+sudo vi /etc/binstar/mirrors/anaconda-cluster.yaml
+```
+
+**2.** Add the following:
+
+```
+channels:
+  - https://conda.anaconda.org/t/<TOKEN>/anaconda-cluster
+```
+Where “TOKEN” is the Anaconda Cluster Mangagement token you should have received from Continuum Support. 
+
+**Air Gap:** The mirror config file should look like the following:
+
+```
+channels:
+  - file:///installer/anaconda-suite/pkgs
+```
+
+**3.** Mirror the Anaconda Cluster Management packages:
+
+```
+anaconda-server-sync-conda --mirror-config /etc/binstar/mirrors/anaconda-cluster.yaml --account=anaconda-cluster
+```
+
+Ignore any license warnings. Additional mirror filtering/whitelisting/blacklisting options can be found here.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+### Optional: Adjust iptables to accept requests on port 80
+
+The easiest way to enable clients to access an Anaconda Repo on standard ports is to configure the server to redirect traffic received on standard HTTP port 80 to the standard Anaconda Repo HTTP port 8080.
+
+
+**NOTE:** These commands assume the default state of iptables on CentOS 6.7 which is “on” and allowing inbound SSH access on port 22. Take caution; mistakes with iptables rules can render a remote machine inaccessible.
+
+
+**Allow inbound access to tcp port 80:**
+
+```
+sudo iptables -I INPUT -i eth0 -p tcp --dport 80 -m comment --comment "# Anaconda Repo #" -j ACCEPT
+```
+
+**Allow inbound access to tcp port 8080:**
+
+```
+sudo iptables -I INPUT -i eth0 -p tcp --dport 8080 -m comment --comment "# Anaconda Repo #" -j ACCEPT
+```
+
+**Redirect inbound requests to port 80 to port 8080:**
+
+```
+sudo iptables -A PREROUTING -t nat -i eth0 -p tcp --dport 80 -m comment --comment "# Anaconda Repo #" -j REDIRECT --to-port 8080
+```
+
+**Display the current iptables rules:**
+
+```
+sudo iptables -L -n
+Chain INPUT (policy ACCEPT)
+target     prot opt source               destination         
+ACCEPT     tcp  --  0.0.0.0/0            0.0.0.0/0           tcp dpt:8080 /* # Anaconda Repo # */ 
+ACCEPT     tcp  --  0.0.0.0/0            0.0.0.0/0           tcp dpt:80 /* # Anaconda Repo # */ 
+ACCEPT     all  --  0.0.0.0/0            0.0.0.0/0           state RELATED,ESTABLISHED 
+ACCEPT     icmp --  0.0.0.0/0            0.0.0.0/0           
+ACCEPT     all  --  0.0.0.0/0            0.0.0.0/0           
+ACCEPT     tcp  --  0.0.0.0/0            0.0.0.0/0           state NEW tcp dpt:22 
+REJECT     all  --  0.0.0.0/0            0.0.0.0/0           reject-with icmp-host-prohibited 
+
+Chain FORWARD (policy ACCEPT)
+target     prot opt source               destination         
+REJECT     all  --  0.0.0.0/0            0.0.0.0/0           reject-with icmp-host-prohibited 
+
+Chain OUTPUT (policy ACCEPT)
+target     prot opt source               destination  
+```
+
+**NOTE:** the PREROUTING (nat) iptables chain is not displayed by default; to show it, use:
+
+```
+sudo iptables -L -n -t nat
+Chain PREROUTING (policy ACCEPT)
+target     prot opt source               destination         
+REDIRECT   tcp  --  0.0.0.0/0            0.0.0.0/0           tcp dpt:80 /* # Anaconda Repo # */ redir ports 8080 
+
+Chain POSTROUTING (policy ACCEPT)
+target     prot opt source               destination         
+
+Chain OUTPUT (policy ACCEPT)
+target     prot opt source               destination       
+```
+
+Write the running iptables configuration to /etc/sysconfig/iptables:
+ 
+```
+sudo service iptables save
+```
