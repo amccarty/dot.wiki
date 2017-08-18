@@ -1,0 +1,182 @@
+=============
+Configuration
+=============
+
+#. Configure TLS/SSL
+
+    To configure SSL for AE5, you need a few things:
+    - SSL certificate
+    - SSL intermediate chain/bundle
+    - SSL private key
+    - Copy of a `Root CA <https://curl.haxx.se/ca/cacert.pem>`_
+
+#. Prepare your SSL files
+
+   AE5 needs the following files in order to support SSL between its applications:
+
+    ``cert.pem``: This is a concatenated copy of your SSL cert and SSL intermediate chain/bundle 
+    ``privkey.pem``: This is your SSL private key
+    ``keystore.jks``: A java keystore, created from the cert.pem file
+    ``rootca.pem``: The Root CA
+
+
+#. Create your cert.pem:
+  To create your cert.pem, concatenate your private cert and intermediate bundle:
+      $ cat private.pem intermediate.pem >> cert.pem
+
+#. Create your keystore.jks:
+      $   openssl pkcs12 -export -in cert.pem -inkey privkey.pem -out pkcs.p12 -name auth
+        Enter Export Password: anaconda
+        Verifying - Enter Export Password: anaconda
+      $ keytool -importkeystore -deststorepass anaconda -destkeypass anaconda -destkeystore keystore.jks -srckeystore pkcs.p12 -srcstoretype PKCS12 -srcstorepass anaconda -alias auth
+
+
+#. Base64 encode your files and paste their values into the following format:
+      
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: certs
+      type: Opaque
+      data:
+        cert.pem: <base64 encoded cert.pem>
+        keystore.jks: <base64 encoded keystore.jks>
+        privkey.pem: <base64 encoded privkey.pem>
+        rootca.pem: <base64 encoded rootca.pem>
+
+   Delete the ``certs`` secret. Paste the TLS/SSL certs base64 encoded into the
+   ``certs`` secret yaml file. Apply those new values by recreating the ``certs``
+   secret::
+
+       base64 -i --wrap=0 cert.pem
+       base64 -i --wrap=0 keystore.jks
+       base64 -i --wrap=0 privkey.pem
+       base64 -i --wrap=0 rootca.pem      # This is the big concatenated rootca that includes anaconda.org
+       sudo gravity enter
+       # Change secrets.yaml file
+       kubectl delete secrets certs
+       kubectl create -f secrets.yaml
+
+   If needed (for files that are too large to paste in a terminal), you can put files such as ``secrets.yaml`` in ``/var/lib/gravity/planet/share`` on the host machine. Files in this directory on the host machine will be accessible from ``/ext/share/`` (which can be accessed via ``sudo gravity enter``).
+
+   In most cases, you will be using ``rootca.pem``, ``cert.pem`` and ``privkey.pem``,
+   along with the ``keystore.jks`` that you created.
+
+   Once the encoded keys are provided in the secrets file, you can reference
+   these TLS/SSL certificates in the platform configuration settings.
+
+#. Configure FQDN
+
+   To access Anaconda Enterprise, you'll need to edit the platform configuration
+   settings to configure the fully qualified domain name (FQDN).
+
+   You can access the platform configuration in the Anaconda Enterprise Operations
+   Center by visiting this URL in your browser:
+   ``https://anaconda.example.com:32009``
+
+   NOTE: Always replace anaconda.example.com with the domain name you are using.
+
+   .. figure:: /images/ae50-admin1.png
+      :width: 50%
+
+   |
+
+   Or, you can edit the platform configuration file via CLI by running these
+   commands on any Anaconda Enterprise node::
+
+       sudo gravity enter
+       kubectl edit cm
+
+   In the configuration file, find and replace all occurrences of ``anaconda.example.com``
+   with the FQDN of the master node.
+
+   Finally, delete all ``ap-*`` pods to trigger container restarts with the new
+   configuration::
+
+       sudo gravity enter
+       kubectl get pods | grep ap- | cut -d' ' -f1 | xargs kubectl delete pods
+
+#. Authentication Redirects and Allowed URLs
+
+   Now edit the redirect URLs in Anaconda Enterprise.
+
+   Access the authentication server on the Anaconda Enterprise cluster by
+   visiting this URL in your browser: ``https://anaconda.example.com:30080``
+
+   Access the Anaconda Enterprise Operations Center and login with the default
+   username and password: ``admin``/``admin``. You'll be asked to change the
+   default password when you log in.
+
+   Check to be sure that you are on the ``AnacondaPlatform`` realm, then in the
+   left menu, click on the Clients configuration tab.
+
+   Replace all URLs in the following client settings with the FQDN of the
+   Anaconda Enterprise server:
+
+   * ``anaconda-deploy-proxy`` - Valid Redirect URIs: ``https://anaconda.example.com:*``
+   * ``anaconda-platform`` - Valid Redirect URIs: ``https://anaconda.example.com:30090/*``
+   * ``anaconda-platform`` - Base URL: ``https://anaconda.example.com:30090``
+   * ``anaconda-platform`` - Web Origins: ``https://anaconda.example.com:30090``
+   * ``anaconda-spaces`` - Valid Redirect URIs: ``https://anaconda.example.com:*``
+
+   .. figure:: /images/ae50-admin2.png
+      :width: 50%
+
+   |
+
+   You can also add/remove users from the Anaconda Enterprise authentication
+   server. The authentication server ``admin`` user exists under the ``master``
+   realm, and all other Anaconda Enterprise users exist under the
+   ``AnacondaPlatform`` realm.
+
+#. Access Anaconda Enterprise in your browser
+
+   Access Anaconda Enterprise by visiting this URL in your browser:
+   ``https://anaconda.example.com:30090``
+
+   You can test your install by:
+
+   * Creating a new project and clicking "Open in JupyterLab"
+   * Deploying a project
+   * Generating a token from a deployment
+
+Troubleshooting
+===============
+
+Entering Anaconda Enterprise environment
+----------------------------------------
+
+To enter the Anaconda Enterprise environment and gain access to ``kubectl`` and
+other commands within Anaconda Enterprise, use the command::
+
+    sudo gravity enter
+
+Debugging
+---------
+
+AWS Traffic needs to handle the public IPs/port.  You should either use a
+canonical security group with the proper ports opened or manually add the
+specific ports listed above in `Network Requirements`.
+
+
+Failed installations
+--------------------
+
+If an installation fails, you can view the failed logs as part of the support
+bundle in the failed installation UI.
+
+After executing ``sudo gravity enter`` you can check ``/var/log/messages`` to
+troubleshoot a failed installation or these types of errors.
+
+You may see messages in ``/var/log/messages`` related to errors such as
+"etcd cluster is misconfigured" and "etcd has no leader" from one of the
+installation jobs, particularly ``gravity-site``. This usually indicates that
+``etcd`` needs more compute power, needs more space or is on a slow disk.
+
+Anaconda Enterprise is very sensitive to disk latency, so we usually recommend
+using a better disk for ``/var/lib/gravity`` on target machines and/or putting
+``etcd`` data on a separate disk. For example, you can mount ``etcd`` under
+``/var/lib/gravity/planet/etcd`` on the hosts.
+
+After a failed installation, you can uninstall Anaconda Enterprise and start
+over with a fresh installation.
