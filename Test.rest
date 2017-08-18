@@ -33,12 +33,12 @@ Configuration
 
 #. Base64 encode your files and paste their values into the following format:
       
-      apiVersion: v1
-      kind: Secret
-      metadata:
+       apiVersion: v1
+       kind: Secret
+       metadata:
         name: certs
-      type: Opaque
-      data:
+       type: Opaque
+       data:
         cert.pem: <base64 encoded cert.pem>
         keystore.jks: <base64 encoded keystore.jks>
         privkey.pem: <base64 encoded privkey.pem>
