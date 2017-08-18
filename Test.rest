@@ -14,10 +14,10 @@ Configuration
 
    AE5 needs the following files in order to support SSL between its applications::
 
-    **cert.pem**: This is a concatenated copy of your SSL cert and SSL intermediate chain/bundle 
-    - ``privkey.pem``: This is your SSL private key
-    - ``keystore.jks``: A java keystore, created from the cert.pem file
-    - ``rootca.pem``: The Root CA
+  **cert.pem**: This is a concatenated copy of your SSL cert and SSL intermediate chain/bundle 
+  - ``privkey.pem``: This is your SSL private key
+  - ``keystore.jks``: A java keystore, created from the cert.pem file
+  - ``rootca.pem``: The Root CA
 
 
 #. Create your cert.pem
