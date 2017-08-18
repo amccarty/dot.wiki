@@ -21,7 +21,8 @@ Configuration
 
 
 #. Create your cert.pem
-  To create your cert.pem, concatenate your private cert and intermediate bundle::
+
+    To create your cert.pem, concatenate your private cert and intermediate bundle::
       $ cat private.pem intermediate.pem >> cert.pem
 
 #. Create your keystore.jks
