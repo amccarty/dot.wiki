@@ -31,7 +31,7 @@ Configuration
       $ keytool -importkeystore -deststorepass anaconda -destkeypass anaconda -destkeystore keystore.jks -srckeystore pkcs.p12 -srcstoretype PKCS12 -srcstorepass anaconda -alias auth
 
 
-#. Base64 encode your files and paste their values into the following format:
+#. Base64 encode your files and paste their values into the following format::
       
        apiVersion: v1
        kind: Secret
